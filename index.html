@@ -1,257 +1,206 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Car Soccer - Rocket League Style</title>
-    <style>
-        body { margin: 0; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
-        #score { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); color: white; font-size: 32px; font-weight: bold; text-shadow: 0 0 10px black; z-index: 100; }
-        #boostBar { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); width: 300px; height: 20px; background: #333; border: 2px solid #0ff; border-radius: 10px; overflow: hidden; z-index: 100; }
-        #boostFill { height: 100%; width: 100%; background: linear-gradient(90deg, #0ff, #0ff, #00f); transition: width 0.1s; }
-        #boostText { position: absolute; bottom: 55px; left: 50%; transform: translateX(-50%); color: cyan; font-size: 18px; text-shadow: 0 0 5px black; z-index: 100; }
-        #goalFlash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,0,0); pointer-events: none; transition: background 0.5s; z-index: 200; }
-        #controls { position: absolute; bottom: 10px; left: 10px; color: rgba(255,255,255,0.7); font-size: 14px; z-index: 100; }
-    </style>
+  <title>Car Soccer - Ultimate</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #0f172a; }
+    #ui {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      color: white;
+      font-family: Arial;
+      font-size: 18px;
+    }
+  </style>
 </head>
 <body>
-    <div id="score">Player 0 - 0 Bot</div>
-    <div id="boostBar"><div id="boostFill"></div></div>
-    <div id="boostText">BOOST</div>
-    <div id="goalFlash"></div>
-    <div id="controls">
-        WASD: Drive / Steer<br>
-        SPACE: Jump (double jump!)<br>
-        SHIFT: Boost (hold)<br>
-        F: Front Flip / Dodge<br>
-        Ctrl: Air Roll<br>
-        Bot is smart & boosts too!
-    </div>
+<div id="ui">
+  <div id="score">Blue: 0 | Orange: 0</div>
+  <div id="boost">Boost: 100</div>
+</div>
 
-    <script src="https://cdn.jsdelivr.net/npm/three@0.167.1/build/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"></script>
-    <script>
-        const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x87CEEB);
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.enabled = true;
-        document.body.appendChild(renderer.domElement);
+<script type="module">
 
-        const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -18, 0) });
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+import * as CANNON from "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js";
 
-        // Materials
-        const groundMat = new CANNON.Material({ friction: 0.6, restitution: 0.1 });
-        const ballMat = new CANNON.Material({ restitution: 0.85, friction: 0.4 });
+let scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f172a);
 
-        // Ground
-        const groundBody = new CANNON.Body({ mass: 0, material: groundMat });
-        groundBody.addShape(new CANNON.Box(new CANNON.Vec3(40, 0.5, 60)));
-        groundBody.position.y = -0.5;
-        world.addBody(groundBody);
-        const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(80, 120), new THREE.MeshLambertMaterial({ color: 0x228B22 }));
-        groundMesh.rotation.x = -Math.PI / 2;
-        groundMesh.receiveShadow = true;
-        scene.add(groundMesh);
+let camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+let renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
 
-        // Walls
-        function addWall(x, y, z, w, h, d, color = 0x555555) {
-            const body = new CANNON.Body({ mass: 0 });
-            body.addShape(new CANNON.Box(new CANNON.Vec3(w/2, h/2, d/2)));
-            body.position.set(x, y, z);
-            world.addBody(body);
-            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
-            mesh.position.set(x, y, z);
-            mesh.receiveShadow = true;
-            scene.add(mesh);
-        }
-        addWall(-40, 8, 0, 2, 16, 120); addWall(40, 8, 0, 2, 16, 120);   // sides
-        addWall(0, 8, 60, 82, 16, 2); addWall(0, 8, -60, 82, 16, 2);     // back
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+let light = new THREE.DirectionalLight(0xffffff,1);
+light.position.set(10,20,10);
+scene.add(light);
 
-        // Goals (visual + trigger zones)
-        function addGoal(z, color) {
-            addWall(-12, 5, z, 2, 10, 16, color); addWall(12, 5, z, 2, 10, 16, color);
-            addWall(0, 10, z, 26, 2, 16, color);
-        }
-        addGoal(58, 0x003366); addGoal(-58, 0x660000);
+let world = new CANNON.World();
+world.gravity.set(0,-20,0);
 
-        // Ball
-        const ballBody = new CANNON.Body({ mass: 3, material: ballMat, linearDamping: 0.05 });
-        ballBody.addShape(new CANNON.Sphere(1.3));
-        ballBody.position.set(0, 6, 0);
-        world.addBody(ballBody);
-        const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(1.3, 32, 16), new THREE.MeshLambertMaterial({ color: 0xffffff }));
-        ballMesh.castShadow = true;
-        scene.add(ballMesh);
+// Arena
+let floorGeo = new THREE.PlaneGeometry(60,40);
+let floorMat = new THREE.MeshStandardMaterial({color:0x1e293b});
+let floorMesh = new THREE.Mesh(floorGeo,floorMat);
+floorMesh.rotation.x = -Math.PI/2;
+scene.add(floorMesh);
 
-        // Boost Pads (6 positions)
-        const boostPads = [
-            { pos: new THREE.Vector3(0, 0.5, 0), used: false },
-            { pos: new THREE.Vector3(25, 0.5, 25), used: false },
-            { pos: new THREE.Vector3(-25, 0.5, 25), used: false },
-            { pos: new THREE.Vector3(25, 0.5, -25), used: false },
-            { pos: new THREE.Vector3(-25, 0.5, -25), used: false },
-            { pos: new THREE.Vector3(0, 0.5, 40), used: false }
-        ];
-        boostPads.forEach(p => {
-            const padMesh = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.2, 16), new THREE.MeshLambertMaterial({ color: 0x00ffff, emissive: 0x00ffff }));
-            padMesh.position.copy(p.pos);
-            scene.add(padMesh);
-        });
+let floorBody = new CANNON.Body({mass:0});
+floorBody.addShape(new CANNON.Plane());
+floorBody.quaternion.setFromEuler(-Math.PI/2,0,0);
+world.addBody(floorBody);
 
-        class Car {
-            constructor(color, startZ) {
-                this.maxBoost = 100;
-                this.boost = 100;
-                this.jumpsLeft = 2;
-                this.onGround = false;
+// Ball
+let ballMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(1,32,32),
+  new THREE.MeshStandardMaterial({color:0xffffff})
+);
+scene.add(ballMesh);
 
-                this.chassisBody = new CANNON.Body({ mass: 140 });
-                this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(1, 0.6, 2)));
-                this.chassisBody.position.set(0, 4, startZ);
-                this.vehicle = new CANNON.RaycastVehicle({
-                    chassisBody: this.chassisBody,
-                    indexForwardAxis: 2,
-                    indexRightAxis: 0
-                });
+let ballBody = new CANNON.Body({
+  mass:1,
+  shape:new CANNON.Sphere(1),
+  material:new CANNON.Material({restitution:0.9})
+});
+ballBody.position.set(0,5,0);
+world.addBody(ballBody);
 
-                const wo = { radius: 0.55, directionLocal: new CANNON.Vec3(0,-1,0), suspensionStiffness: 50, ... };
-                // add 4 wheels (code omitted for brevity - same as previous)
+// Car factory
+function createCar(color,x,z){
+  let mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(2,1,4),
+    new THREE.MeshStandardMaterial({color})
+  );
+  scene.add(mesh);
 
-                this.vehicle.addToWorld(world);
+  let body = new CANNON.Body({
+    mass:5,
+    shape:new CANNON.Box(new CANNON.Vec3(1,0.5,2))
+  });
+  body.position.set(x,2,z);
+  world.addBody(body);
 
-                this.chassisMesh = new THREE.Mesh(new THREE.BoxGeometry(2, 1.2, 4), new THREE.MeshLambertMaterial({ color }));
-                scene.add(this.chassisMesh);
-                // wheels meshes...
-            }
+  return {
+    mesh, body,
+    boost:100,
+    jumps:0,
+    canJump:true,
+    score:0
+  };
+}
 
-            update(dt, keys) {
-                const onGround = this.vehicle.numWheelsOnGround > 2;
-                this.onGround = onGround;
-                if (onGround) this.jumpsLeft = 2;
+let blue = createCar(0x3b82f6,0,10);
+let orange = createCar(0xf97316,0,-10);
 
-                // Boost regen
-                if (this.boost < this.maxBoost) this.boost += 25 * dt;
+let keys = {};
+window.addEventListener("keydown", e=>keys[e.key]=true);
+window.addEventListener("keyup", e=>keys[e.key]=false);
 
-                // Controls
-                let steer = (keys['KeyA'] ? 0.6 : 0) + (keys['KeyD'] ? -0.6 : 0);
-                this.vehicle.setSteeringValue(steer, 0);
-                this.vehicle.setSteeringValue(steer, 1);
+function handleControls(car,controls){
+  let forward = new CANNON.Vec3(0,0,-1);
+  car.body.quaternion.vmult(forward,forward);
 
-                let force = 0;
-                if (keys['KeyW']) force = onGround ? -1100 : 0;
-                if (keys['KeyS']) force = onGround ? 600 : 0;
-                this.vehicle.applyEngineForce(force, 2);
-                this.vehicle.applyEngineForce(force, 3);
+  if(keys[controls.forward]) car.body.velocity.vadd(forward.scale(20),car.body.velocity);
+  if(keys[controls.back]) car.body.velocity.vadd(forward.scale(-10),car.body.velocity);
 
-                if (keys['ShiftLeft'] && this.boost > 0) {
-                    this.chassisBody.applyLocalForce(new CANNON.Vec3(0, 0, -16000), new CANNON.Vec3(0,0,0));
-                    this.boost -= 60 * dt;
-                }
+  if(keys[controls.left]) car.body.angularVelocity.y = 3;
+  if(keys[controls.right]) car.body.angularVelocity.y = -3;
 
-                // Jump
-                if (keys['Space'] && !this.jumpPressed && this.jumpsLeft > 0) {
-                    this.chassisBody.applyLocalImpulse(new CANNON.Vec3(0, 520, 0), new CANNON.Vec3(0,0,0));
-                    this.jumpsLeft--;
-                    this.jumpPressed = true;
-                }
-                if (!keys['Space']) this.jumpPressed = false;
+  if(keys[controls.jump] && car.canJump){
+    car.body.velocity.y = 10;
+    car.jumps++;
+    car.canJump=false;
+  }
 
-                // Air control
-                if (!onGround) {
-                    if (keys['KeyW']) this.chassisBody.angularVelocity.x -= 3 * dt;
-                    if (keys['KeyS']) this.chassisBody.angularVelocity.x += 3 * dt;
-                    if (keys['KeyA']) this.chassisBody.angularVelocity.y += 4 * dt;
-                    if (keys['KeyD']) this.chassisBody.angularVelocity.y -= 4 * dt;
-                    if (keys['ControlLeft']) this.chassisBody.angularVelocity.z += 6 * dt; // air roll
-                }
+  if(keys[controls.jump] && car.jumps==1){
+    car.body.velocity.y = 12;
+    car.jumps++;
+  }
 
-                // Flip/Dodge
-                if (keys['KeyF'] && !this.flipPressed) {
-                    this.chassisBody.angularVelocity.x = -18; // strong front flip
-                    this.flipPressed = true;
-                }
-                if (!keys['KeyF']) this.flipPressed = false;
+  if(keys[controls.boost] && car.boost>0){
+    car.body.velocity.vadd(forward.scale(30),car.body.velocity);
+    car.boost -= 1;
+  } else {
+    car.boost = Math.min(100, car.boost+0.2);
+  }
 
-                // Sync visuals
-                this.chassisMesh.position.copy(this.chassisBody.position);
-                this.chassisMesh.quaternion.copy(this.chassisBody.quaternion);
-                this.vehicle.updateVehicle(dt);
-                // update wheel meshes...
-            }
+  if(keys[controls.rollL]) car.body.angularVelocity.z = 5;
+  if(keys[controls.rollR]) car.body.angularVelocity.z = -5;
+}
 
-            refillBoost() { this.boost = Math.min(100, this.boost + 35); }
-        }
+function sync(car){
+  car.mesh.position.copy(car.body.position);
+  car.mesh.quaternion.copy(car.body.quaternion);
 
-        const player = new Car(0x00aaff, -35);
-        const bot = new Car(0xff0000, 35);
+  if(car.body.position.y<2){
+    car.canJump=true;
+    car.jumps=0;
+  }
+}
 
-        // Keyboard
-        const keys = {};
-        window.addEventListener('keydown', e => keys[e.code] = true);
-        window.addEventListener('keyup', e => keys[e.code] = false);
+function checkGoal(){
+  if(ballBody.position.z > 20){
+    blue.score++;
+    reset();
+  }
+  if(ballBody.position.z < -20){
+    orange.score++;
+    reset();
+  }
+  document.getElementById("score").innerText =
+    `Blue: ${blue.score} | Orange: ${orange.score}`;
+}
 
-        let playerScore = 0, botScore = 0;
-        const scoreEl = document.getElementById('score');
-        const boostFill = document.getElementById('boostFill');
-        const goalFlash = document.getElementById('goalFlash');
+function reset(){
+  ballBody.position.set(0,5,0);
+  ballBody.velocity.setZero();
+  blue.body.position.set(0,2,10);
+  orange.body.position.set(0,2,-10);
+}
 
-        function resetBall(winner) {
-            if (winner === 'player') playerScore++;
-            else botScore++;
-            scoreEl.textContent = `Player ${playerScore} - ${botScore} Bot`;
-            goalFlash.style.background = winner === 'player' ? 'rgba(0,255,255,0.6)' : 'rgba(255,0,0,0.6)';
-            setTimeout(() => goalFlash.style.background = 'transparent', 800);
-            ballBody.position.set(0, 8, 0);
-            ballBody.velocity.set(0,0,0);
-            ballBody.angularVelocity.set(0,0,0);
-        }
+function botAI(){
+  let dir = ballBody.position.vsub(orange.body.position);
+  dir.normalize();
+  orange.body.velocity.vadd(dir.scale(15),orange.body.velocity);
+}
 
-        const clock = new THREE.Clock();
-        function animate() {
-            const dt = Math.min(clock.getDelta(), 0.1);
-            world.step(1/60, dt, 3);
+function animate(){
+  requestAnimationFrame(animate);
+  world.step(1/60);
 
-            player.update(dt, keys);
+  handleControls(blue,{
+    forward:"w",back:"s",left:"a",right:"d",
+    jump:" ",boost:"Shift",
+    rollL:"q",rollR:"e"
+  });
 
-            // Boost pads
-            boostPads.forEach(p => {
-                if (player.chassisBody.position.distanceTo(p.pos) < 4 && player.onGround) {
-                    player.refillBoost();
-                }
-                if (bot.chassisBody.position.distanceTo(p.pos) < 4) bot.refillBoost();
-            });
+  botAI();
 
-            // Bot simple AI (chase + boost when close)
-            // ... (similar to previous, but uses its own boost)
+  sync(blue);
+  sync(orange);
 
-            ballMesh.position.copy(ballBody.position);
-            ballMesh.quaternion.copy(ballBody.quaternion);
+  ballMesh.position.copy(ballBody.position);
 
-            // Goal detection
-            const bz = ballBody.position.z;
-            if (bz > 57 && Math.abs(ballBody.position.x) < 12) resetBall('bot');
-            if (bz < -57 && Math.abs(ballBody.position.x) < 12) resetBall('player');
+  checkGoal();
 
-            // Camera
-            const ideal = new THREE.Vector3(0, 12, -22);
-            ideal.applyQuaternion(player.chassisMesh.quaternion);
-            camera.position.lerp(player.chassisMesh.position.clone().add(ideal), 0.12);
-            camera.lookAt(player.chassisMesh.position.clone().add(new THREE.Vector3(0,2,4)));
+  document.getElementById("boost").innerText =
+    `Boost: ${Math.floor(blue.boost)}`;
 
-            boostFill.style.width = player.boost + '%';
+  camera.position.set(
+    blue.mesh.position.x,
+    blue.mesh.position.y+8,
+    blue.mesh.position.z+15
+  );
+  camera.lookAt(blue.mesh.position);
 
-            renderer.render(scene, camera);
-            requestAnimationFrame(animate);
-        }
-        animate();
+  renderer.render(scene,camera);
+}
 
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
-    </script>
+animate();
+
+</script>
 </body>
 </html>
