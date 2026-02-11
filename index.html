@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Car Soccer Arena</title>
+  <title>Car Soccer Stadium</title>
   <style>
-    body { margin:0; overflow:hidden; background:#0b1020; }
+    body { margin:0; overflow:hidden; background:#111; }
     #ui {
       position:absolute;
       top:10px;
@@ -14,230 +14,232 @@
   </style>
 </head>
 <body>
-<div id="ui">Car Soccer Arena</div>
+<div id="ui">WASD Drive | Space Handbrake | Shift Boost | R Reset</div>
 
 <script type="module">
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 import * as CANNON from "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js";
 
-let scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b1020);
+/////////////////////
+// SCENE
+/////////////////////
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
 
-let camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 1000);
-let renderer = new THREE.WebGLRenderer({antialias:true});
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 2000);
+const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.AmbientLight(0xffffff,0.6));
-let sun = new THREE.DirectionalLight(0xffffff,1);
-sun.position.set(30,50,20);
-sun.castShadow = true;
+scene.add(new THREE.AmbientLight(0xffffff,0.7));
+const sun = new THREE.DirectionalLight(0xffffff,1);
+sun.position.set(100,200,100);
 scene.add(sun);
 
-// Physics world
-let world = new CANNON.World({
-  gravity: new CANNON.Vec3(0,-25,0)
+/////////////////////
+// PHYSICS
+/////////////////////
+const world = new CANNON.World({
+  gravity: new CANNON.Vec3(0,-20,0)
 });
 world.broadphase = new CANNON.SAPBroadphase(world);
-world.allowSleep = true;
 
-// Materials (reduces bouncing/flinging)
-let groundMat = new CANNON.Material();
-let carMat = new CANNON.Material();
-let contact = new CANNON.ContactMaterial(
-  groundMat,
-  carMat,
-  { friction:0.8, restitution:0.1 }
+/////////////////////
+// STADIUM FIELD
+/////////////////////
+const FIELD_W = 100;
+const FIELD_L = 140;
+
+const pitch = new THREE.Mesh(
+  new THREE.PlaneGeometry(FIELD_W,FIELD_L),
+  new THREE.MeshStandardMaterial({color:0x2e8b57})
 );
-world.addContactMaterial(contact);
+pitch.rotation.x = -Math.PI/2;
+scene.add(pitch);
 
-// Arena dimensions
-const WIDTH = 60;
-const LENGTH = 90;
-const HEIGHT = 30;
-
-// Floor
-let floorMesh = new THREE.Mesh(
-  new THREE.BoxGeometry(WIDTH,1,LENGTH),
-  new THREE.MeshStandardMaterial({color:0x1f2937})
+// Field lines
+const lineMat = new THREE.MeshBasicMaterial({color:0xffffff});
+const centerLine = new THREE.Mesh(
+  new THREE.PlaneGeometry(FIELD_W,1),
+  lineMat
 );
-floorMesh.position.y = -0.5;
-floorMesh.receiveShadow = true;
-scene.add(floorMesh);
+centerLine.rotation.x = -Math.PI/2;
+centerLine.position.y = 0.01;
+scene.add(centerLine);
 
-let floorBody = new CANNON.Body({ mass:0, material:groundMat });
-floorBody.addShape(new CANNON.Box(new CANNON.Vec3(WIDTH/2,0.5,LENGTH/2)));
-floorBody.position.y = -0.5;
-world.addBody(floorBody);
+// Physics ground
+const groundBody = new CANNON.Body({mass:0});
+groundBody.addShape(new CANNON.Plane());
+groundBody.quaternion.setFromEuler(-Math.PI/2,0,0);
+world.addBody(groundBody);
 
-// Walls + Roof
-function createWall(x,y,z,w,h,d){
-  let mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(w,h,d),
-    new THREE.MeshStandardMaterial({color:0x111827})
-  );
-  mesh.position.set(x,y,z);
-  scene.add(mesh);
-
-  let body = new CANNON.Body({ mass:0, material:groundMat });
-  body.addShape(new CANNON.Box(new CANNON.Vec3(w/2,h/2,d/2)));
-  body.position.copy(mesh.position);
-  world.addBody(body);
+/////////////////////
+// STADIUM SEATS
+/////////////////////
+function createStand(radius,height,color){
+  const geometry = new THREE.CylinderGeometry(radius,radius,height,64,1,true);
+  const material = new THREE.MeshStandardMaterial({
+    color,
+    side:THREE.DoubleSide
+  });
+  const stand = new THREE.Mesh(geometry,material);
+  stand.position.y = height/2;
+  scene.add(stand);
 }
+createStand(120,30,0x444444);
+createStand(140,40,0x333333);
 
-// Side walls
-createWall(0,HEIGHT/2,-LENGTH/2, WIDTH,HEIGHT,1);
-createWall(0,HEIGHT/2,LENGTH/2, WIDTH,HEIGHT,1);
-createWall(-WIDTH/2,HEIGHT/2,0, 1,HEIGHT,LENGTH);
-createWall(WIDTH/2,HEIGHT/2,0, 1,HEIGHT,LENGTH);
-
-// Roof
-createWall(0,HEIGHT,0, WIDTH,1,LENGTH);
-
-// Goals (visual only)
-function createGoal(z,color){
-  let frame = new THREE.Mesh(
+/////////////////////
+// GOALS
+/////////////////////
+function createGoal(z){
+  const frame = new THREE.Mesh(
     new THREE.BoxGeometry(20,10,2),
-    new THREE.MeshStandardMaterial({color})
+    new THREE.MeshStandardMaterial({color:0xffffff})
   );
   frame.position.set(0,5,z);
   scene.add(frame);
 }
-createGoal(-LENGTH/2+1,0x2563eb);
-createGoal(LENGTH/2-1,0xea580c);
+createGoal(-FIELD_L/2+5);
+createGoal(FIELD_L/2-5);
 
-// Stadium seating
-for(let i=0;i<6;i++){
-  let seats = new THREE.Mesh(
-    new THREE.BoxGeometry(WIDTH+10,2,5),
-    new THREE.MeshStandardMaterial({color:0x374151})
-  );
-  seats.position.set(0, i*2, -LENGTH/2 - 5 - i*5);
-  scene.add(seats);
-
-  let seats2 = seats.clone();
-  seats2.position.z *= -1;
-  scene.add(seats2);
-}
-
-// Ball
-let ballMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(2,32,32),
+/////////////////////
+// BALL
+/////////////////////
+const ballMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(3,32,32),
   new THREE.MeshStandardMaterial({color:0xffffff})
 );
 scene.add(ballMesh);
 
-let ballBody = new CANNON.Body({
-  mass:2,
-  material:groundMat,
-  shape:new CANNON.Sphere(2),
-  linearDamping:0.2,
-  angularDamping:0.2
+const ballBody = new CANNON.Body({
+  mass:3,
+  shape:new CANNON.Sphere(3),
+  linearDamping:0.2
 });
-ballBody.position.set(0,5,0);
+ballBody.position.set(0,10,0);
 world.addBody(ballBody);
 
-// Car builder (real car look)
-function createCar(color,x,z){
-  let group = new THREE.Group();
+/////////////////////
+// VEHICLE (REAL DRIVING)
+/////////////////////
+const chassisShape = new CANNON.Box(new CANNON.Vec3(2,0.5,4));
+const chassisBody = new CANNON.Body({mass:150});
+chassisBody.addShape(chassisShape);
+chassisBody.position.set(0,5,30);
+world.addBody(chassisBody);
 
-  let body = new THREE.Mesh(
-    new THREE.BoxGeometry(4,1.2,8),
-    new THREE.MeshStandardMaterial({color})
-  );
-  body.position.y = 1.5;
-  group.add(body);
+const vehicle = new CANNON.RaycastVehicle({
+  chassisBody,
+  indexRightAxis:0,
+  indexUpAxis:1,
+  indexForwardAxis:2
+});
 
-  let cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(3,1.2,3),
-    new THREE.MeshStandardMaterial({color:0xffffff})
-  );
-  cabin.position.set(0,2.2,-1);
-  group.add(cabin);
+const wheelOptions = {
+  radius:1,
+  directionLocal:new CANNON.Vec3(0,-1,0),
+  suspensionStiffness:40,
+  suspensionRestLength:0.3,
+  frictionSlip:5,
+  dampingRelaxation:2.3,
+  dampingCompression:4.4,
+  maxSuspensionForce:100000,
+  rollInfluence:0.01,
+  axleLocal:new CANNON.Vec3(-1,0,0),
+  chassisConnectionPointLocal:new CANNON.Vec3()
+};
 
-  let wheelGeo = new THREE.CylinderGeometry(1,1,0.8,16);
-  let wheelMat = new THREE.MeshStandardMaterial({color:0x111111});
-  for(let dx of [-2,2]){
-    for(let dz of [-3,3]){
-      let wheel = new THREE.Mesh(wheelGeo,wheelMat);
-      wheel.rotation.z = Math.PI/2;
-      wheel.position.set(dx,1,dz);
-      group.add(wheel);
-    }
-  }
+const wheelPositions = [
+  [-2,0,3],
+  [2,0,3],
+  [-2,0,-3],
+  [2,0,-3]
+];
 
-  scene.add(group);
+wheelPositions.forEach(pos=>{
+  wheelOptions.chassisConnectionPointLocal.set(pos[0],pos[1],pos[2]);
+  vehicle.addWheel(wheelOptions);
+});
 
-  let bodyPhysics = new CANNON.Body({
-    mass:8,
-    material:carMat,
-    linearDamping:0.4,
-    angularDamping:0.6
-  });
-  bodyPhysics.addShape(new CANNON.Box(new CANNON.Vec3(2,0.6,4)));
-  bodyPhysics.position.set(x,3,z);
-  world.addBody(bodyPhysics);
+vehicle.addToWorld(world);
 
-  return { mesh:group, body:bodyPhysics, canJump:true };
-}
+/////////////////////
+// VISUAL CAR
+/////////////////////
+const carMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(4,1,8),
+  new THREE.MeshStandardMaterial({color:0x1e90ff})
+);
+scene.add(carMesh);
 
-let player = createCar(0x3b82f6,0,20);
-let bot = createCar(0xf97316,0,-20);
-
+/////////////////////
+// INPUT
+/////////////////////
 let keys = {};
 addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 
-function controlCar(car,isPlayer){
-  let forward = new CANNON.Vec3(0,0,-1);
-  car.body.quaternion.vmult(forward,forward);
+/////////////////////
+// GAME LOOP
+/////////////////////
+function updateControls(){
+  let engineForce = 0;
+  let steer = 0;
 
-  if(isPlayer){
-    if(keys["w"]) car.body.applyForce(forward.scale(150));
-    if(keys["s"]) car.body.applyForce(forward.scale(-80));
+  if(keys["w"]) engineForce = -1500;
+  if(keys["s"]) engineForce = 800;
+  if(keys["a"]) steer = 0.4;
+  if(keys["d"]) steer = -0.4;
 
-    if(keys["a"]) car.body.angularVelocity.y += 0.05;
-    if(keys["d"]) car.body.angularVelocity.y -= 0.05;
+  vehicle.applyEngineForce(engineForce,2);
+  vehicle.applyEngineForce(engineForce,3);
 
-    if(keys[" "] && car.canJump){
-      car.body.velocity.y = 12;
-      car.canJump = false;
-    }
+  vehicle.setSteeringValue(steer,0);
+  vehicle.setSteeringValue(steer,1);
 
-    if(keys["shift"]) car.body.applyForce(forward.scale(250));
+  if(keys[" "]) {
+    vehicle.setBrake(10,0);
+    vehicle.setBrake(10,1);
+    vehicle.setBrake(10,2);
+    vehicle.setBrake(10,3);
   } else {
-    let dir = ballBody.position.vsub(car.body.position);
-    dir.normalize();
-    car.body.applyForce(dir.scale(120));
+    vehicle.setBrake(0,0);
+    vehicle.setBrake(0,1);
+    vehicle.setBrake(0,2);
+    vehicle.setBrake(0,3);
   }
 
-  if(car.body.position.y < 2.5) car.canJump = true;
+  if(keys["shift"]){
+    const forward = new CANNON.Vec3(0,0,-1);
+    chassisBody.quaternion.vmult(forward,forward);
+    chassisBody.applyForce(forward.scale(3000), chassisBody.position);
+  }
+
+  if(keys["r"]){
+    chassisBody.position.set(0,5,30);
+    chassisBody.velocity.setZero();
+  }
 }
 
 function animate(){
   requestAnimationFrame(animate);
+  updateControls();
   world.step(1/60);
 
-  controlCar(player,true);
-  controlCar(bot,false);
-
-  player.mesh.position.copy(player.body.position);
-  player.mesh.quaternion.copy(player.body.quaternion);
-
-  bot.mesh.position.copy(bot.body.position);
-  bot.mesh.quaternion.copy(bot.body.quaternion);
+  carMesh.position.copy(chassisBody.position);
+  carMesh.quaternion.copy(chassisBody.quaternion);
 
   ballMesh.position.copy(ballBody.position);
 
   camera.position.lerp(
     new THREE.Vector3(
-      player.mesh.position.x,
-      player.mesh.position.y + 15,
-      player.mesh.position.z + 25
+      chassisBody.position.x,
+      chassisBody.position.y+20,
+      chassisBody.position.z+30
     ), 0.1
   );
-  camera.lookAt(player.mesh.position);
+  camera.lookAt(chassisBody.position);
 
   renderer.render(scene,camera);
 }
