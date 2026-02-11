@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Car Soccer</title>
+    <style>body { margin: 0; }</style>
+</head>
+<body>
+    <script src="https://threejs.org/build/three.js"></script>
+    <script src="https://unpkg.com/cannon@0.6.2/build/cannon.min.js"></script>
+    <script>
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        const light = new THREE.HemisphereLight(0xffffff, 0x444444);
+        light.position.set(0, 20, 0);
+        scene.add(light);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff);
+        directionalLight.position.set(0, 20, 10);
+        scene.add(directionalLight);
+
+        const world = new CANNON.World();
+        world.gravity.set(0, -20, 0);
+        world.broadphase = new CANNON.NaiveBroadphase();
+        world.solver.iterations = 10;
+
+        // Ground
+        const groundShape = new CANNON.Plane();
+        const groundBody = new CANNON.Body({ mass: 0 });
+        groundBody.addShape(groundShape);
+        groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+        world.addBody(groundBody);
+
+        const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshBasicMaterial({ color: 0x228B22 }));
+        groundMesh.rotation.x = -Math.PI / 2;
+        scene.add(groundMesh);
+
+        // Walls (left and right only for simplicity)
+        const wallShape = new CANNON.Box(new CANNON.Vec3(0.5, 5, 50));
+        const wallLeftBody = new CANNON.Body({ mass: 0 });
+        wallLeftBody.addShape(wallShape);
+        wallLeftBody.position.set(-25, 5, 0);
+        world.addBody(wallLeftBody);
+
+        const wallLeftMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 10, 100), new THREE.MeshBasicMaterial({ color: 0xA9A9A9 }));
+        wallLeftMesh.position.copy(wallLeftBody.position);
+        scene.add(wallLeftMesh);
+
+        const wallRightBody = new CANNON.Body({ mass: 0 });
+        wallRightBody.addShape(wallShape);
+        wallRightBody.position.set(25, 5, 0);
+        world.addBody(wallRightBody);
+
+        const wallRightMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 10, 100), new THREE.MeshBasicMaterial({ color: 0xA9A9A9 }));
+        wallRightMesh.position.copy(wallRightBody.position);
+        scene.add(wallRightMesh);
+
+        // Player vehicle
+        const chassisShape = new CANNON.Box(new CANNON.Vec3(1, 1, 2));
+        const chassisBody = new CANNON.Body({ mass: 150 });
+        chassisBody.addShape(chassisShape);
+        chassisBody.position.set(0, 4, 10);
+
+        const vehicle = new CANNON.RigidVehicle({
+            chassisBody: chassisBody,
+        });
+
+        const wheelRadius = 0.5;
+        const wheelPositions = [
+            new CANNON.Vec3(-1, -0.5, -1),
+            new CANNON.Vec3(1, -0.5, -1),
+            new CANNON.Vec3(-1, -0.5, 1),
+            new CANNON.Vec3(1, -0.5, 1),
+        ];
+
+        for (let i = 0; i < 4; i++) {
+            const wheelBody = new CANNON.Body({ mass: 20 });
+            wheelBody.addShape(new CANNON.Sphere(wheelRadius));
+            vehicle.addWheel({
+                body: wheelBody,
+                position: wheelPositions[i],
+                axis: new CANNON.Vec3(1, 0, 0),
+                direction: new CANNON.Vec3(0, -1, 0),
+            });
+        }
+
+        vehicle.addToWorld(world);
+
+        const chassisMesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 4), new THREE.MeshBasicMaterial({ color: 0xff4500 }));
+        scene.add(chassisMesh);
+
+        const wheelMeshes = [];
+        for (let i = 0; i < 4; i++) {
+            const wheelMesh = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.4, 32), new THREE.MeshBasicMaterial({ color: 0x333333 }));
+            wheelMesh.rotation.z = Math.PI / 2;
+            scene.add(wheelMesh);
+            wheelMeshes.push(wheelMesh);
+        }
+
+        // Bot vehicle
+        const botChassisBody = new CANNON.Body({ mass: 150 });
+        botChassisBody.addShape(chassisShape);
+        botChassisBody.position.set(0, 4, -10);
+
+        const botVehicle = new CANNON.RigidVehicle({
+            chassisBody: botChassisBody,
+        });
+
+        for (let i = 0; i < 4; i++) {
+            const wheelBody = new CANNON.Body({ mass: 20 });
+            wheelBody.addShape(new CANNON.Sphere(wheelRadius));
+            botVehicle.addWheel({
+                body: wheelBody,
+                position: wheelPositions[i],
+                axis: new CANNON.Vec3(1, 0, 0),
+                direction: new CANNON.Vec3(0, -1, 0),
+            });
+        }
+
+        botVehicle.addToWorld(world);
+
+        const botChassisMesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 4), new THREE.MeshBasicMaterial({ color: 0x1e90ff }));
+        scene.add(botChassisMesh);
+
+        const botWheelMeshes = [];
+        for (let i = 0; i < 4; i++) {
+            const wheelMesh = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.4, 32), new THREE.MeshBasicMaterial({ color: 0x333333 }));
+            wheelMesh.rotation.z = Math.PI / 2;
+            scene.add(wheelMesh);
+            botWheelMeshes.push(wheelMesh);
+        }
+
+        // Ball
+        const ballRadius = 1.2;
+        const ballShape = new CANNON.Sphere(ballRadius);
+        const ballBody = new CANNON.Body({ mass: 5 });
+        ballBody.addShape(ballShape);
+        ballBody.position.set(0, 5, 0);
+        world.addBody(ballBody);
+
+        const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 32, 32), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        scene.add(ballMesh);
+
+        // Controls
+        let accelerate = 0;
+        let steer = 0;
+        let isBoosting = false;
+        let lastJumpTime = 0;
+        let jumpCount = 0;
+
+        document.addEventListener('keydown', (event) => {
+            switch (event.key.toLowerCase()) {
+                case 'w':
+                    accelerate = 2000;
+                    break;
+                case 's':
+                    accelerate = -1000;
+                    break;
+                case 'a':
+                    steer = 0.6;
+                    break;
+                case 'd':
+                    steer = -0.6;
+                    break;
+                case ' ':
+                    const currentTime = Date.now();
+                    if (currentTime - lastJumpTime < 1000) {
+                        jumpCount++;
+                    } else {
+                        jumpCount = 1;
+                    }
+                    lastJumpTime = currentTime;
+                    chassisBody.velocity.y += 8;
+                    if (jumpCount === 2) {
+                        // Flip
+                        const torque = new CANNON.Vec3(accelerate > 0 ? 1000 : (accelerate < 0 ? -1000 : 0), 0, steer > 0 ? 1000 : (steer < 0 ? -1000 : 0));
+                        chassisBody.angularVelocity.vadd(torque, chassisBody.angularVelocity);
+                    }
+                    break;
+                case 'shift':
+                    isBoosting = true;
+                    break;
+            }
+        });
+
+        document.addEventListener('keyup', (event) => {
+            switch (event.key.toLowerCase()) {
+                case 'w':
+                case 's':
+                    accelerate = 0;
+                    break;
+                case 'a':
+                case 'd':
+                    steer = 0;
+                    break;
+                case 'shift':
+                    isBoosting = false;
+                    break;
+            }
+        });
+
+        const timeStep = 1 / 60;
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            world.step(timeStep);
+
+            // Player update
+            vehicle.setSteeringValue(steer, 0);
+            vehicle.setSteeringValue(steer, 1);
+            vehicle.applyEngineForce(accelerate, 2);
+            vehicle.applyEngineForce(accelerate, 3);
+
+            if (isBoosting) {
+                const boostForce = new CANNON.Vec3(0, 0, -accelerate * 1.5);
+                const worldForce = chassisBody.quaternion.vmult(boostForce);
+                chassisBody.force.vadd(worldForce);
+                if (vehicle.numWheelsOnGround < 4) {
+                    // Air control
+                    const airTorque = new CANNON.Vec3(accelerate * 10, steer * -20, 0);
+                    chassisBody.torque.vadd(airTorque);
+                }
+            }
+
+            chassisMesh.position.copy(chassisBody.position);
+            chassisMesh.quaternion.copy(chassisBody.quaternion);
+
+            for (let i = 0; i < 4; i++) {
+                wheelMeshes[i].position.copy(vehicle.wheelBodies[i].position);
+                wheelMeshes[i].quaternion.copy(vehicle.wheelBodies[i].quaternion);
+            }
+
+            // Bot AI
+            const botPos = botChassisBody.position;
+            const ballPos = ballBody.position;
+            const directionToBall = new CANNON.Vec3();
+            ballPos.vsub(botPos, directionToBall);
+            directionToBall.normalize();
+
+            const botForward = botChassisBody.quaternion.vmult(new CANNON.Vec3(0, 0, -1));
+            let botSteer = botForward.dot(directionToBall);
+            botSteer = Math.acos(botSteer);
+            const crossProduct = botForward.cross(directionToBall);
+            if (crossProduct.y < 0) botSteer = -botSteer;
+
+            botSteer = Math.max(-0.6, Math.min(0.6, botSteer));
+
+            const botAccelerate = directionToBall.length() > 1 ? 2000 : 0;
+
+            botVehicle.setSteeringValue(botSteer, 0);
+            botVehicle.setSteeringValue(botSteer, 1);
+            botVehicle.applyEngineForce(botAccelerate, 2);
+            botVehicle.applyEngineForce(botAccelerate, 3);
+
+            // Bot jump if close
+            if (directionToBall.length() < 3 && ballPos.y > botPos.y + 1) {
+                botChassisBody.velocity.y += 8;
+            }
+
+            botChassisMesh.position.copy(botChassisBody.position);
+            botChassisMesh.quaternion.copy(botChassisBody.quaternion);
+
+            for (let i = 0; i < 4; i++) {
+                botWheelMeshes[i].position.copy(botVehicle.wheelBodies[i].position);
+                botWheelMeshes[i].quaternion.copy(botVehicle.wheelBodies[i].quaternion);
+            }
+
+            // Ball update
+            ballMesh.position.copy(ballBody.position);
+            ballMesh.quaternion.copy(ballBody.quaternion);
+
+            // Camera follow player
+            const relativeCameraOffset = new THREE.Vector3(0, 5, 15);
+            const cameraOffset = relativeCameraOffset.applyMatrix4(chassisMesh.matrixWorld);
+            camera.position.x = cameraOffset.x;
+            camera.position.y = cameraOffset.y;
+            camera.position.z = cameraOffset.z;
+            camera.lookAt(chassisMesh.position);
+
+            // Check for goals (goal lines at z = +/-20, width 10, height 5)
+            if (ballBody.position.z > 20 && Math.abs(ballBody.position.x) < 5 && ballBody.position.y < 5) {
+                console.log('Goal for player!');
+                reset();
+            } else if (ballBody.position.z < -20 && Math.abs(ballBody.position.x) < 5 && ballBody.position.y < 5) {
+                console.log('Goal for bot!');
+                reset();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function reset() {
+            ballBody.position.set(0, 5, 0);
+            ballBody.velocity.set(0, 0, 0);
+            ballBody.angularVelocity.set(0, 0, 0);
+
+            chassisBody.position.set(0, 4, 10);
+            chassisBody.velocity.set(0, 0, 0);
+            chassisBody.angularVelocity.set(0, 0, 0);
+            chassisBody.quaternion.set(0, 0, 0, 1);
+
+            botChassisBody.position.set(0, 4, -10);
+            botChassisBody.velocity.set(0, 0, 0);
+            botChassisBody.angularVelocity.set(0, 0, 0);
+            botChassisBody.quaternion.set(0, 1, 0, 0); // Rotate 180 degrees to face player
+        }
+
+        reset();
+        animate();
+    </script>
+</body>
+</html>
